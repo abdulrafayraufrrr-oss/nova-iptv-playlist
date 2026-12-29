@@ -2,19 +2,24 @@ import asyncio
 from playwright.async_api import async_playwright
 
 CHANNELS = [
-    ("ARY Digital", "https://tamashaweb.com/live-tv?channel=ary-digital-live"),
-    ("Geo News", "https://tamashaweb.com/live-tv?channel=geo-news-live"),
-    ("Hum TV", "https://tamashaweb.com/live-tv?channel=hum-tv-live"),
+    ("ARY Digital", "https://tamashaweb.com/ary-digital-live", ["ary"]),
+    ("Geo News", "https://tamashaweb.com/geo-news-live", ["geo"]),
+    ("Hum TV", "https://tamashaweb.com/hum-tv-live", ["hum"]),
 ]
 
-async def grab_m3u8(page, url: str) -> str | None:
+SKIP_KEYWORDS = ["market-watch", "promo", "ad-", "intro"]
+
+async def grab_m3u8(page, url: str, match_keywords: list[str]) -> str | None:
     found_url = None
 
     def handle_request(request):
         nonlocal found_url
-        req_url = request.url
-        if "m3u8" in req_url and "wmsAuthSign" in req_url and not found_url:
-            found_url = req_url
+        req_url = request.url.lower()
+        if "m3u8" in req_url and "wmsauthsign" in req_url and not found_url:
+            if any(skip in req_url for skip in SKIP_KEYWORDS):
+                return
+            if any(k in req_url for k in match_keywords):
+                found_url = request.url
 
     page.on("request", handle_request)
     try:
@@ -38,11 +43,11 @@ async def main():
         )
         page = await context.new_page()
 
-        for name, page_url in CHANNELS:
+        for name, page_url, keywords in CHANNELS:
             print(f"Fetching {name}...")
-            stream_url = await grab_m3u8(page, page_url)
+            stream_url = await grab_m3u8(page, page_url, keywords)
             if stream_url:
-                print(f"  -> Found: {stream_url[:60]}...")
+                print(f"  -> Found: {stream_url[:80]}...")
                 lines.append(f"#EXTINF:-1,{name}")
                 lines.append(stream_url)
             else:
